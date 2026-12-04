@@ -1,72 +1,165 @@
 # Free-Dog Unitree Safety для Go1 Pro
 
-Минимальная Python-библиотека низкоуровневого управления Unitree Go1 Pro на базе Free-Dog SDK. Один вызов `send_safe()` читает актуальную телеметрию, вызывает штатные `PositionLimit` и `PowerProtect`, затем отправляет один пакет через Free-Dog. Референсный фактор 9 соответствует Walk These Ways. Таймауты, сетевые адреса и выбранный фактор задаёт организатор.
+Предварительный релиз **0.1.0b1**. Пакет предназначен для собственных контроллеров, RL-политик и ROS 2 Humble на Unitree Go1 Pro. От оригинального Free-Dog SDK он отличается защищённой низкоуровневой отправкой через `Go1Client.send_safe()` и проверенным декодированием низкоуровневой телеметрии. Оригинальные UDP-транспорт, сериализация HighCmd и LowCmd и алгоритм CRC доступны через модули `ucl`.
 
-У библиотеки нет фонового цикла. Чтение телеметрии и отправку вызывают в собственных потоках, таймерах или callbacks. ROS 2 нужен только для примера интеграции.
+```text
+LowState UDP → проверка кадра и свежести → Unitree LowState
+12 целей → Unitree LowCmd → PositionLimit → PowerProtect → LowCmd UDP
 
-## Установка на Ubuntu 22.04
+HighCmd → оригинальный Free-Dog UDP → Legged_sport
+```
 
-На x86_64 и Jetson aarch64 с Ubuntu 22.04 используется штатный Python 3.10. Для Jetson пример подходящей системы — JetPack 6.2.1 с Ubuntu 22.04 и ядром Linux 5.15. [Документация NVIDIA](https://docs.nvidia.com/jetson/jetpack/6.2.1/introduction/index.html)
+SDK не является сертифицированной системой функциональной безопасности. Таймеры, частоту отправки, потоки и алгоритмы пользователь определяет в своём приложении. ROS 2 и MuJoCo для установки пакета не требуются.
 
-Из корня этого репозитория:
+## Установка
+
+Целевая среда — Ubuntu 22.04 x86_64 или NVIDIA Jetson aarch64 с Ubuntu 22.04 и CPython 3.10. Для ROS 2 Humble используйте ту же версию Python. Для Jetson путь рассчитан на Ubuntu 22.04, например JetPack 6.2.1. Проверка aarch64 выполнена под QEMU. [Документация NVIDIA](https://docs.nvidia.com/jetson/jetpack/6.2.1/introduction/index.html)
+
+Распакуйте исходный архив и из его корня установите зависимости ОС и пакет в собственный venv:
 
 ```bash
-sudo apt install build-essential python3-dev python3-venv libboost-dev libmsgpack-dev git
-python3 -m venv --system-site-packages .venv
+sudo apt install build-essential python3.10-dev python3.10-venv libboost-dev libmsgpack-dev git
+./install.sh .venv
 source .venv/bin/activate
-python3 -m pip install . 'pybind11==2.13.6'
+```
 
+Скрипт загружает оригинальный Unitree SDK на SHA `4539a6c10dfbc9781cea6fcb7d51bc6ddc6f71e1` и собирает `robot_interface` под текущую архитектуру. Нативный модуль устанавливается в тот же venv. Публичный Python-wheel общий для обеих архитектур.
+
+### Установка из GitHub
+
+После публикации организатор сообщит URL публичного репозитория. Подставьте его в переменную среды:
+
+```bash
+git clone --branch v0.1.0-beta.1 "$RELEASE_REPO_URL" free-dog-unitree-safety
+cd free-dog-unitree-safety
+./install.sh .venv
+```
+
+### Ручная установка wheel
+
+После установки зависимостей ОС запустите из корня исходного архива:
+
+```bash
+python3.10 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install 'setuptools==75.8.2' 'wheel==0.45.1' 'packaging==24.2' 'pybind11==2.13.6'
+python3 -m pip install /path/to/free_dog_unitree_safety-0.1.0b1-py3-none-any.whl
 git clone --branch go1 https://github.com/unitreerobotics/unitree_legged_sdk.git /tmp/unitree-go1
 git -C /tmp/unitree-go1 checkout 4539a6c10dfbc9781cea6fcb7d51bc6ddc6f71e1
 tools/build_robot_interface.sh /tmp/unitree-go1 "$VIRTUAL_ENV/lib/python3.10/site-packages"
+mkdir -p "$VIRTUAL_ENV/share/free-dog-unitree-safety"
+cp /tmp/unitree-go1/LICENSE "$VIRTUAL_ENV/share/free-dog-unitree-safety/LICENSE.Unitree"
+python3 -m pip check
 python3 -c 'import robot_interface; from ucl.go1 import Go1Client'
 ```
 
-Скрипт выбирает статическую библиотеку Unitree по архитектуре и собирает модуль для текущего Python. Бинарники Unitree из upstream предназначены для CPython 3.8, поэтому для Ubuntu 22.04 и ROS 2 Humble используется пересборка. Python-wheel SDK общий для обеих архитектур. Его можно собрать командой `python3 -m pip wheel --no-deps . -w dist` и установить из файла с помощью pip. В wheel входит Python-код Free-Dog, автономно устанавливаются `crcmod` и соответствующий модуль `robot_interface`. [Репозиторий Unitree](https://github.com/unitreerobotics/unitree_legged_sdk/tree/4539a6c10dfbc9781cea6fcb7d51bc6ddc6f71e1)
+Для установки из дерева исходников замените путь к wheel на `.`. Wheel фиксирует `crcmod==1.7`. Штатные готовые модули upstream рассчитаны на Python 3.8. Для 3.10 используется сборка адаптации оригинального модуля.
 
-## Использование
+## Ethernet и выбор режима
 
-Для примеров с сокетом передайте JSON-конфигурацию организатора. `local` — локальные IPv4 и UDP-порт, `peer` — IPv4 и порт MCU, `state_timeout` и `command_timeout` — положительные интервалы в секундах. Порядок команд FR, FL, RR, RL, в каждой лапе hip, thigh, calf. Продолжительность и ответственность за исходящие команды определяются приложением.
+Подключите Go1 Pro по Ethernet. Настройте выделенный интерфейс компьютера статическим адресом в подсети `192.168.123.0/24`, например `192.168.123.16/24`, если он свободен. Проверьте маршрут с `ip route get 192.168.123.10` или `ip route get 192.168.123.161` для нужного режима. Шлюз и Wi-Fi робота для этой конфигурации не требуются.
 
-```python
-from time import monotonic
+| Режим | Назначение | Endpoint и флаг исходящей команды |
+| --- | --- | --- |
+| Низкоуровневый | 12 суставных целей, собственное управление или RL. Защищённый API `Go1Client` | `192.168.123.10:8007`, UDP, `0xFF` |
+| Высокоуровневый | Штатная походка Legged_sport, `highCmd` | `192.168.123.161:8082`, UDP, `0x00` |
 
-from ucl.go1 import Go1Client, SendResult
+Используйте **один режим за раз**. Перед переключением остановите предыдущие процессы и публикации, убедитесь в готовности робота и только затем запускайте следующий режим. SDK не координирует независимые процессы управления. Для высокоуровневого управления используется штатный Ethernet-сценарий на Legged_sport 1.38.0.
 
-with Go1Client(local=local, peer=peer, state_timeout=state_timeout,
-               command_timeout=command_timeout, power_factor=9) as go1:
-    state = go1.read_telemetry()             # LowState или None
-    if state is not None:
-        targets = policy(state)             # 12 объектов ucl.complex.motorCmd
-        result = go1.send_safe(targets, command_at=monotonic())
-        if result is SendResult.POWER_TRIPPED:
-            report_trip()
+## Низкоуровневый API
+
+`Go1Client(local, peer, state_timeout, command_timeout, power_factor=9)` принимает именованные аргументы. Для примеров передайте JSON организатора. `local` и `peer` задаются массивами `[IPv4, UDP-порт]`, таймауты — положительными числами секунд. Локальный порт зависит от конфигурации обмена. При пассивном чтении нужен порт, на который MCU уже отправляет кадры.
+
+Пример структуры `CONFIG.json` для локального адреса `192.168.123.16`. Порт и таймауты сверяйте с конфигурацией организатора.
+
+```json
+{
+  "local": ["192.168.123.16", 8090],
+  "peer": ["192.168.123.10", 8007],
+  "state_timeout": 0.02,
+  "command_timeout": 0.05,
+  "power_factor": 9
+}
 ```
 
-`command_at` передаётся по монотонным часам с момента формирования конкретной команды. Если команда проходит через очередь приложения, передавайте исходную метку. `Rejected` сообщает об отказе, при котором команда не отправлена. `POWER_TRIPPED` означает, что драйвер передал локальному UDP-сокету один штатно изменённый пакет с режимом 0. Сеанс блокирует последующие команды, даже если локальная отправка этого пакета дала `OSError`. На одну отправку требуется новый `tick`. Потери, повторы и изменения порядка допустимо обрабатывать на стороне приложения.
+- `read_telemetry()` возвращает свежий `LowState` или `None`.
+- `send_safe(commands, command_at=...)` принимает 12 объектов `ucl.complex.motorCmd` и монотонную метку создания или приёма пользовательской команды. При отказе возникает `Rejected`, кадр не отправляется. После I/O сбоя возможен `OSError`. На одну активную команду требуется новый `tick`.
+- `SendResult.SENT` означает передачу активного кадра локальному сокету. `SendResult.POWER_TRIPPED` означает передачу одного аварийного кадра сокету и блокировку следующих активных команд. `tripped` показывает блокировку, в том числе после ошибки отправки аварийного кадра.
+- `request_telemetry()` явно отправляет стартовый пакет с нулевыми параметрами и `mode=0`. Этот вызов может изменить режим приводов. Пассивное чтение и закрытие соединения пакетов не отправляют.
 
-- [Чтение телеметрии](examples/read_telemetry.py) · `python3 examples/read_telemetry.py --capture FRAME.bin` для записи или `python3 examples/read_telemetry.py --config CONFIG.json` для живого потока.
-- [Отправка одной защищённой команды](examples/send_safe.py) · `python3 examples/send_safe.py CONFIG.json TARGETS.json`. Массив целей содержит 12 объектов с полями `q`, `dq`, `tau`, `Kp`, `Kd`.
-- Если MCU ждёт первого кадра, приложение может явно вызвать `request_telemetry()` или передать примеру `--request-telemetry`. Метод отправляет один низкоуровневый кадр с нулевыми параметрами и `mode=0` на всех приводах; этот вызов способен изменить их режим. Старт сокета, чтение состояния и закрытие соединения сами по себе пакетов не отправляют.
+Порядок суставов — FR, FL, RR, RL. В каждой лапе — hip, thigh, calf. `FR_0` — первый сустав. `q` измеряется в рад, `dq` в рад/с, `tau` в Н·м, `Kp` в Н·м/рад, `Kd` в Н·м·с/рад. Команды сервоприводам используют `mode=10`. В телеметрии `tauEst` — оценка момента.
 
-## ROS 2 Humble
+### Примеры
 
-После установки ROS 2 Humble и активации той же среды запустите [пример ноды](examples/ros2_humble.py), указав собственный период публикации:
+Для низкоуровневой отправки требуется разрешение оператора, надёжная фиксация робота или утверждённый стенд, свободная зона вокруг приводов и доступный независимый способ остановки. Для штатной походки нужна свободная площадка и оператор, готовый остановить движение. Флаг `--enable-motion` подтверждает явное разрешение на отправку. Он не подтверждает безопасное состояние робота.
 
 ```bash
+# Пассивное чтение, затем офлайн-проверка ограничителя
+python3 examples/read_telemetry.py --config CONFIG.json
+python3 examples/read_telemetry.py --capture FRAME.bin
+python3 examples/position_limit.py 0 .8 -1.6 0 .8 -1.6 0 .8 -1.6 0 .8 -1.6
+
+# Только при наличии разрешения оператора и свежей телеметрии
+python3 examples/send_safe.py CONFIG.json TARGETS.json --enable-motion
+python3 examples/low_position.py CONFIG.json --enable-motion --period .002 --seconds .5
+python3 examples/low_position.py CONFIG.json --enable-motion --period .002 --seconds 2 --joint 0 --delta-deg 2
+```
+
+`TARGETS.json` содержит 12 объектов с полями `q,dq,tau,Kp,Kd`. Пример `low_position.py` использует Kp=5 и Kd=0,5 и прекращает отправку по завершении или при отказе. Команда смещения на 2° иллюстрирует API. В аппаратном испытании она не привела к точному перемещению на заданный угол.
+
+## Высокоуровневая телеметрия и походка
+
+```bash
+python3 examples/read_high_telemetry.py --local 192.168.123.16
+python3 examples/read_high_telemetry.py --capture HIGH_FRAME.bin
+python3 examples/high_walk.py --local 192.168.123.16 --enable-motion
+```
+
+Пассивное чтение ожидает поток на локальном порту, который можно задать через `--port`. Для явного запроса high-level чтение принимает `--request-telemetry --enable-motion` и отправляет нейтральный HighCmd. Этот диагностический пример использует оригинальный HighState и проверяет размер и заголовок; данные не предназначены для низкоуровневой защиты.
+
+Походка отправляет нейтральный кадр, затем непрерывно обновляет FORCE_STAND 3 с, VEL_WALK/TROT 0,2 м/с 3 с, VEL_WALK/TROT 0 м/с 2 с и FORCE_STAND 2 с. Номинальный период — 2 мс. При 0,1 м/с походка в предоставленном испытании не активировалась. Точный порог неизвестен. Скрипт воспроизводит проверенную последовательность, сам релизный скрипт испытан через loopback.
+
+## ROS 2 Humble и RL
+
+```bash
+python3.10 -m venv --system-site-packages .venv-ros
+./install.sh .venv-ros
 source /opt/ros/humble/setup.bash
-source .venv/bin/activate
-python3 examples/ros2_humble.py CONFIG.json --telemetry-period 0.02
+source .venv-ros/bin/activate
+python3 examples/ros2_humble.py CONFIG.json --telemetry-period .02
 ```
 
-Нода публикует `sensor_msgs/JointState` в `joint_states`. В `go1_targets` она принимает `std_msgs/Float64MultiArray` из 60 значений, по `q, dq, tau, Kp, Kd` на каждый сустав. На полученное сообщение приходится одна попытка отправки; таймер примера публикует только телеметрию. Возраст целей в примере отсчитывается от входа в callback. При наличии межпроцессной очереди с собственными временными гарантиями участник может передавать исходную метку создания команды через свой интерфейс. Аргумент `--request-telemetry` вызывает явный стартовый пакет.
+ROS-окружение видит системные зависимости Humble, а пакеты SDK устанавливаются в `.venv-ros`. По умолчанию нода только публикует `JointState`. Для приёма активных целей в `go1_targets` запустите с `--enable-motion` после выполнения условий запуска. Топик принимает 60 чисел `q,dq,tau,Kp,Kd`, по пять на сустав. Пример использует монотонную метку входа в callback. Чтобы учитывать возраст в межпроцессной очереди, интерфейс приложения должен передавать исходную метку создания команды.
 
-## Офлайн-тесты и ограничения
+[Шаблон RL](examples/rl_policy.py) передаёт свежий `LowState` пользовательской функции `policy`, преобразование наблюдений и 12 целей остаются за приложением. Вызов шага с `enable_motion=True` разрешает отправку. Возраст включает время inference. При `POWER_TRIPPED` приложение прекращает активное управление.
 
-```bash
-python3 -m unittest discover -s tests -v
-GO1_CAPTURE_DIR=/path/to/real_telemetry python3 -m unittest discover -s tests -v
-python3 -m tools.safety_frequency
-```
+## Защита и остаточные риски
 
-Тесты транспорта используют только loopback. SDK прекращает отправку при просрочке телеметрии, просрочке команды или остановке вызовов приложения. Поведение физического MCU после последней принятой команды остаётся открытым. Риски самоколлизий оцениваются отдельно. [Технический отчёт этого этапа](docs/minimal-sdk-ru.md) · [Автономный PoC и результаты на реальных кадрах](docs/unitree-safety-ru.md)
+**Unitree Safety** ограничивает целевые углы через `PositionLimit` и оценивает нагрузку через `PowerProtect` с референсным фактором 9. **Адаптер** дополнительно проверяет данные и представимость команды, отправителя, CRC, порядок и свежесть телеметрии, возраст команды и блокирует активные команды после срабатывания.
+
+1. `PowerProtect` зависит от частоты вызова. Передача на 500 Гц не доказывает достаточность защиты на других частотах.
+2. `PositionLimit` ограничивает одиночные суставы. Самоколлизии остаются возможными. Геометрическая проверка ведётся отдельно.
+3. `PowerProtect` реагирует на накопленные измерения. Опасное первое воздействие возможно до срабатывания.
+4. Представимость в UDP-формате ничего не говорит о физической допустимости Kp, Kd и момента.
+5. Реакция физического MCU на аварийную команду `mode=0` аппаратно не проверялась.
+6. При срабатывании отправляется один аварийный UDP-пакет. Доставка не подтверждается.
+7. При потере связи или зависании приложения SDK не гарантирует безопасной остановки. В проверенном режиме после прекращения отправки позиционное удержание исчезало. Другие режимы MCU требуют проверки.
+8. Высокоуровневый транспорт не использует низкоуровневый Unitree Safety.
+9. Прямой вызов оригинального UDP-транспорта обходит `send_safe()`.
+10. Произвольные RL-политики участников не прошли аппаратную приёмку.
+
+## Испытания и типовые проблемы
+
+По отчёту организатора на Go1 Pro удерживалась текущая поза при Kp=5/Kd=0,5, переданы 250 и 2500 команд с частотой около 500 Гц, подтверждена штатная Ethernet-походка. При заданном смещении FR_0 на 2° максимальное отклонение составило 8,15°, конечное — 8,09°. Причина не установлена. Аппаратного срабатывания PowerProtect в этих опытах не наблюдалось. [Отчёт релиза](docs/release-report-ru.md)
+
+- `No fresh LowState` — проверьте адрес и маршрут, локальный порт, источник кадров, возраст и выбранный режим. Пассивный процесс не инициирует поток.
+- `duplicate or out-of-order telemetry` — дождитесь нового `tick`; после перезапуска MCU может потребоваться заново открыть сеанс.
+- `No module named robot_interface` — активируйте venv и соберите модуль под его Python и архитектуру.
+- `Power protection latched` — обеспечьте остановку внешним способом и выясните причину до открытия нового сеанса.
+- `ModuleNotFoundError: rclpy` — используйте системный Python 3.10 с Humble. При необходимости создайте отдельный venv с `--system-site-packages` и повторите установку в него.
+
+Офлайн-приёмка: `python3 -m unittest discover -s tests -v`. Задайте `GO1_CAPTURE_DIR`, если у вас есть записи Go1 Pro. [Технический отчёт и измерения PowerProtect](docs/minimal-sdk-ru.md) · [Автономный PoC](docs/unitree-safety-ru.md)
+
+## Проекты и лицензии
+
+База Free-Dog SDK распространяется по MIT, оригинальная библиотека Unitree Go1 SDK — по BSD 3-Clause. Порядок вызовов защиты сопоставлен с Walk These Ways. [LICENSE](LICENSE) · [Уведомления и источники](THIRD_PARTY_NOTICES.md) · [CHANGELOG](CHANGELOG.md)

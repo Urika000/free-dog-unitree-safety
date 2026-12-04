@@ -1,0 +1,6 @@
+# Third-party notices
+
+- Free-Dog SDK by Bin4ry and contributors is distributed under the MIT license. The upstream copyright and license are retained in [LICENSE](LICENSE). [Upstream](https://github.com/Bin4ry/free-dog-sdk)
+- Unitree Legged SDK Go1, copyright 2016–2022 HangZhou YuShu TECHNOLOGY CO., LTD. (Unitree Robotics), is BSD 3-Clause at the pinned revision. That license permits redistribution in source and binary forms subject to retaining the notice, conditions and disclaimer, and prohibits using contributor names to endorse derived products without permission. This distribution fetches and builds the binding separately and installs the upstream notice alongside it. The release wheel and sdist contain no Unitree binaries or source. [Pinned license](https://github.com/unitreerobotics/unitree_legged_sdk/blob/4539a6c10dfbc9781cea6fcb7d51bc6ddc6f71e1/LICENSE)
+- crcmod is an MIT-licensed runtime dependency. pybind11 is a BSD 3-Clause build dependency. Both are installed separately. [crcmod](https://pypi.org/project/crcmod/1.7/) · [pybind11](https://github.com/pybind/pybind11/blob/v2.13.6/LICENSE)
+- Walk These Ways is an MIT-licensed reference for the safety call order and factor. Its source and assets are external to this release. [Reference license](https://github.com/Improbable-AI/walk-these-ways/blob/0e7236bdc81ce855cbe3d70345a7899452bdeb1c/LICENSE)

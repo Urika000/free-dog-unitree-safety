@@ -1,0 +1,5 @@
+include install.sh CHANGELOG.md THIRD_PARTY_NOTICES.md requirements.txt
+recursive-include docs *.md
+recursive-include examples *.py
+recursive-include tests *.py
+recursive-include tools *.py *.sh *.cpp

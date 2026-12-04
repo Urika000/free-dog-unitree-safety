@@ -13,9 +13,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path, help="organizer's Go1Client settings JSON")
     parser.add_argument("targets", type=Path, help="12 entries with q, dq, tau, Kp and Kd")
+    parser.add_argument("--enable-motion", action="store_true")
     parser.add_argument("--request-telemetry", action="store_true")
     parser.add_argument("--wait", type=float, default=1.0, help="telemetry wait in seconds")
     args = parser.parse_args()
+    if not args.enable_motion:
+        parser.error("--enable-motion required after securing the robot")
     settings = json.loads(args.config.read_text())
     settings["local"] = tuple(settings["local"])
     settings["peer"] = tuple(settings["peer"])

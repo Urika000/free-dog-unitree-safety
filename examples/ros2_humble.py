@@ -20,11 +20,12 @@ JOINTS = [f"{leg}_{joint}" for leg in ("FR", "FL", "RR", "RL")
 
 
 class Go1Node(Node):
-    def __init__(self, go1, telemetry_period):
+    def __init__(self, go1, telemetry_period, *, enable_motion=False):
         super().__init__("go1_free_dog")
         self.go1 = go1
         self.publisher = self.create_publisher(JointState, "joint_states", 1)
-        self.create_subscription(Float64MultiArray, "go1_targets", self.on_targets, 1)
+        if enable_motion:
+            self.create_subscription(Float64MultiArray, "go1_targets", self.on_targets, 1)
         self.create_timer(telemetry_period, self.publish_state)
 
     def publish_state(self):
@@ -58,8 +59,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
     parser.add_argument("--telemetry-period", type=float, required=True)
+    parser.add_argument("--enable-motion", action="store_true")
     parser.add_argument("--request-telemetry", action="store_true")
     args, ros_args = parser.parse_known_args()
+    if args.request_telemetry and not args.enable_motion:
+        parser.error("--request-telemetry requires --enable-motion")
     settings = json.loads(args.config.read_text())
     settings["local"] = tuple(settings["local"])
     settings["peer"] = tuple(settings["peer"])
@@ -68,7 +72,7 @@ def main():
         with Go1Client(**settings) as go1:
             if args.request_telemetry:
                 go1.request_telemetry()
-            node = Go1Node(go1, args.telemetry_period)
+            node = Go1Node(go1, args.telemetry_period, enable_motion=args.enable_motion)
             try:
                 rclpy.spin(node)
             finally:
