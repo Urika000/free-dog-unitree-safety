@@ -1,6 +1,6 @@
 # Free-Dog Unitree Safety для Go1 Pro
 
-Предварительный релиз **0.1.0b1**. Пакет предназначен для собственных контроллеров, RL-политик и ROS 2 Humble на Unitree Go1 Pro. От оригинального Free-Dog SDK он отличается защищённой низкоуровневой отправкой через `Go1Client.send_safe()` и проверенным декодированием низкоуровневой телеметрии. Оригинальные UDP-транспорт, сериализация HighCmd и LowCmd и алгоритм CRC доступны через модули `ucl`.
+Предварительный релиз **0.1.0b2**. Пакет предназначен для собственных контроллеров, RL-политик и ROS 2 Humble на Unitree Go1 Pro. От оригинального Free-Dog SDK он отличается защищённой низкоуровневой отправкой через `Go1Client.send_safe()` и проверенным декодированием низкоуровневой телеметрии. Оригинальные UDP-транспорт, сериализация HighCmd и LowCmd и алгоритм CRC доступны через модули `ucl`.
 
 ```text
 LowState UDP → проверка кадра и свежести → Unitree LowState
@@ -13,9 +13,20 @@ SDK не является сертифицированной системой ф
 
 ## Установка
 
-Целевая среда — Ubuntu 22.04 x86_64 или NVIDIA Jetson aarch64 с Ubuntu 22.04 и CPython 3.10. Для ROS 2 Humble используйте ту же версию Python. Для Jetson путь рассчитан на Ubuntu 22.04, например JetPack 6.2.1. Проверка aarch64 выполнена под QEMU. [Документация NVIDIA](https://docs.nvidia.com/jetson/jetpack/6.2.1/introduction/index.html)
+На Ubuntu 22.04 x86_64 или Jetson aarch64 с CPython 3.10 создайте venv и установите wheel для своей архитектуры из GitHub Release:
 
-Распакуйте исходный архив и из его корня установите зависимости ОС и пакет в собственный venv:
+```bash
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install "https://github.com/Urika000/free-dog-unitree-safety/releases/download/v0.1.0-beta.2/free_dog_unitree_safety-0.1.0b2-cp310-cp310-linux_$(uname -m).whl"
+python -c 'import robot_interface; from ucl.go1 import Go1Client'
+```
+
+Команда по URL станет доступна после публикации beta.2. Скачанный wheel можно установить локально командой `python -m pip install ./free_dog_unitree_safety-0.1.0b2-cp310-cp310-linux_$(uname -m).whl`. Оба wheel содержат `robot_interface` с оригинальным Unitree Safety. Установите `python3.10-venv`, если в системе отсутствует модуль `venv`. Среду aarch64 проверили под QEMU, физический Jetson остаётся вне этой проверки. [Документация NVIDIA](https://docs.nvidia.com/jetson/jetpack/6.2.1/introduction/index.html)
+
+### Сборка из исходников
+
+Распакуйте исходный архив или клонируйте репозиторий. Из корня установите зависимости ОС и запустите сборку в venv:
 
 ```bash
 sudo apt install build-essential python3.10-dev python3.10-venv libboost-dev libmsgpack-dev git
@@ -23,37 +34,7 @@ sudo apt install build-essential python3.10-dev python3.10-venv libboost-dev lib
 source .venv/bin/activate
 ```
 
-Скрипт загружает оригинальный Unitree SDK на SHA `4539a6c10dfbc9781cea6fcb7d51bc6ddc6f71e1` и собирает `robot_interface` под текущую архитектуру. Нативный модуль устанавливается в тот же venv. Публичный Python-wheel общий для обеих архитектур.
-
-### Установка из GitHub
-
-После публикации организатор сообщит URL публичного репозитория. Подставьте его в переменную среды:
-
-```bash
-git clone --branch v0.1.0-beta.1 "$RELEASE_REPO_URL" free-dog-unitree-safety
-cd free-dog-unitree-safety
-./install.sh .venv
-```
-
-### Ручная установка wheel
-
-После установки зависимостей ОС запустите из корня исходного архива:
-
-```bash
-python3.10 -m venv .venv
-source .venv/bin/activate
-python3 -m pip install 'setuptools==75.8.2' 'wheel==0.45.1' 'packaging==24.2' 'pybind11==2.13.6'
-python3 -m pip install /path/to/free_dog_unitree_safety-0.1.0b1-py3-none-any.whl
-git clone --branch go1 https://github.com/unitreerobotics/unitree_legged_sdk.git /tmp/unitree-go1
-git -C /tmp/unitree-go1 checkout 4539a6c10dfbc9781cea6fcb7d51bc6ddc6f71e1
-tools/build_robot_interface.sh /tmp/unitree-go1 "$VIRTUAL_ENV/lib/python3.10/site-packages"
-mkdir -p "$VIRTUAL_ENV/share/free-dog-unitree-safety"
-cp /tmp/unitree-go1/LICENSE "$VIRTUAL_ENV/share/free-dog-unitree-safety/LICENSE.Unitree"
-python3 -m pip check
-python3 -c 'import robot_interface; from ucl.go1 import Go1Client'
-```
-
-Для установки из дерева исходников замените путь к wheel на `.`. Wheel фиксирует `crcmod==1.7`. Штатные готовые модули upstream рассчитаны на Python 3.8. Для 3.10 используется сборка адаптации оригинального модуля.
+`install.sh` загружает Unitree SDK на SHA `4539a6c10dfbc9781cea6fcb7d51bc6ddc6f71e1` и собирает `robot_interface` в тот же venv. Обычная установка sdist через pip собирает только Python-часть. [Состав wheel и проверка зависимостей](docs/native-wheels-ru.md)
 
 ## Ethernet и выбор режима
 
@@ -123,9 +104,9 @@ python3 examples/high_walk.py --local 192.168.123.16 --enable-motion
 
 ```bash
 python3.10 -m venv --system-site-packages .venv-ros
-./install.sh .venv-ros
 source /opt/ros/humble/setup.bash
 source .venv-ros/bin/activate
+python -m pip install "https://github.com/Urika000/free-dog-unitree-safety/releases/download/v0.1.0-beta.2/free_dog_unitree_safety-0.1.0b2-cp310-cp310-linux_$(uname -m).whl"
 python3 examples/ros2_humble.py CONFIG.json --telemetry-period .02
 ```
 
@@ -154,7 +135,7 @@ ROS-окружение видит системные зависимости Humb
 
 - `No fresh LowState` — проверьте адрес и маршрут, локальный порт, источник кадров, возраст и выбранный режим. Пассивный процесс не инициирует поток.
 - `duplicate or out-of-order telemetry` — дождитесь нового `tick`; после перезапуска MCU может потребоваться заново открыть сеанс.
-- `No module named robot_interface` — активируйте venv и соберите модуль под его Python и архитектуру.
+- `No module named robot_interface` — установите платформенный wheel beta.2 в текущий venv или запустите `install.sh` из исходников.
 - `Power protection latched` — обеспечьте остановку внешним способом и выясните причину до открытия нового сеанса.
 - `ModuleNotFoundError: rclpy` — используйте системный Python 3.10 с Humble. При необходимости создайте отдельный venv с `--system-site-packages` и повторите установку в него.
 

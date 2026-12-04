@@ -4,6 +4,7 @@ import socket
 import struct
 from time import monotonic, sleep
 import unittest
+from unittest.mock import patch
 
 from ucl.common import genCrc
 from ucl.complex import motorCmd
@@ -22,6 +23,16 @@ def telemetry(tick, *, load=False):
     struct.pack_into("<I", packet, 755, tick)
     packet[-4:] = genCrc(packet[:800])
     return bytes(packet)
+
+
+class MissingBindingTests(unittest.TestCase):
+    def test_guard_refuses_to_open_transport_without_robot_interface(self):
+        with patch.dict("sys.modules", {"robot_interface": None}):
+            with patch("ucl.go1.unitreeConnection") as transport:
+                with self.assertRaises(ModuleNotFoundError):
+                    Go1Client(local=("127.0.0.1", 0), peer=("127.0.0.1", 8007),
+                              state_timeout=0.1, command_timeout=0.1)
+                transport.assert_not_called()
 
 
 class Go1ClientTests(unittest.TestCase):
