@@ -9,6 +9,8 @@ import unittest
 
 import robot_interface as sdk
 
+from test_go1_client import telemetry
+
 from ucl.common import genCrc
 from ucl.complex import motorCmd
 from ucl.unitree_safety import (
@@ -35,16 +37,17 @@ class TestCollision:
 class SafetyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        capture_dir = Path(os.environ["GO1_CAPTURE_DIR"])
-        cls.captures = sorted(capture_dir.glob("go1_lowstate_*.bin"))
-        if not cls.captures:
+        capture_dir = os.environ.get("GO1_CAPTURE_DIR")
+        cls.captures = (sorted(Path(capture_dir).glob("go1_lowstate_*.bin"))
+                        if capture_dir else [])
+        if capture_dir and not cls.captures:
             raise ValueError(f"No Go1 captures in {capture_dir}")
 
     def setUp(self):
         self.collision = TestCollision()
         self.guard = Go1Safety(peer=PEER, state_timeout=1, command_timeout=1,
                                collision=self.collision, power_factor=9)
-        self.capture = self.captures[0].read_bytes()
+        self.capture = self.captures[0].read_bytes() if self.captures else telemetry(1)
         self.commands = [motorCmd(mode=10, q=(0, 0.8, -1.6)[i % 3],
                                   tau=-0.123, Kp=40.57, Kd=2.37) for i in range(12)]
 
@@ -55,6 +58,8 @@ class SafetyTests(unittest.TestCase):
         return self.guard.build(self.capture if packet is None else packet, **inputs)
 
     def test_real_state_mapping(self):
+        if not self.captures:
+            self.skipTest("set GO1_CAPTURE_DIR to include real Go1 captures")
         for path in self.captures:
             data = path.read_bytes()
             state = decode_low_state(data)

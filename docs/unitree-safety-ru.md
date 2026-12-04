@@ -1,5 +1,7 @@
 # Автономная защита Unitree для Go1 Pro
 
+Этот отчёт фиксирует автономный PoC. Актуальный публичный интерфейс описан в [отчёте минимального SDK](minimal-sdk-ru.md).
+
 Штатную библиотеку можно вызывать из Python поверх телеметрии Free-Dog. Объекты `Safety(Go1)`, `LowCmd` и `LowState` работают без инициализации сокета, транспорта или соединения с MCU. Проверки выполнены в контейнерах без сети. Физический Go1 не запускался.
 
 ## Воспроизведение PoC
@@ -30,7 +32,7 @@ python3.8 -m tools.safety_poc --captures /path/to/real_telemetry
 
 В аппаратном C++-контуре Walk These Ways один объект `Safety` обрабатывает команду после копирования 12 целей из LCM. Порядок вызовов `PositionLimit → PowerProtect(…, 9) → SetSend`, номинальный шаг контура 2 мс, или 500 Гц. Python-политика публикует с периодом `sim.dt × control.decimation`. Результат `PowerProtect` сохраняется в локальной переменной, дальше в буфер отправки кладётся изменённая команда. `PositionProtect` в этом контуре отсутствует. Пример `lcm_position.cpp` из отдельного форка Improbable-AI передаёт фактор 15. Для сравнения использован фактический скрипт развёртывания Walk These Ways и фактор 9. [Аппаратный контур WTW](https://github.com/Improbable-AI/walk-these-ways/blob/0e7236bdc81ce855cbe3d70345a7899452bdeb1c/go1_gym_deploy/unitree_legged_sdk_bin/lcm_position.cpp) · [Python-агент WTW](https://github.com/Improbable-AI/walk-these-ways/blob/0e7236bdc81ce855cbe3d70345a7899452bdeb1c/go1_gym_deploy/envs/lcm_agent.py) · [Пусковой скрипт WTW](https://github.com/Improbable-AI/walk-these-ways/blob/0e7236bdc81ce855cbe3d70345a7899452bdeb1c/go1_gym_deploy/autostart/start_unitree_sdk.sh) · [Пример форка](https://github.com/Improbable-AI/unitree_legged_sdk/blob/20ab575dd379446a63d777906cc220b861dd85ae/example/lcm_position.cpp)
 
-## Минимальный адаптер
+## Адаптер на этапе PoC
 
 ```text
 Free-Dog LowState UDP + адрес отправителя + время приёма

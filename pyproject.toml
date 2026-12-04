@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "free-dog-unitree-safety"
+version = "0.1.0"
+description = "Caller-driven Unitree Go1 Pro low-level control with Unitree Safety"
+readme = "README.md"
+requires-python = ">=3.8"
+license = {file = "LICENSE"}
+dependencies = ["crcmod==1.7"]
+
+[tool.setuptools.packages.find]
+include = ["ucl"]
