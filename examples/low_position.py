@@ -8,6 +8,12 @@ from time import monotonic, sleep
 
 from ucl.complex import motorCmd
 from ucl.go1 import Go1Client, SendResult
+from ucl.unitree_safety import Rejected
+
+if __package__:
+    from .low_startup import SendStats, add_startup_options, wait_for_low_state
+else:
+    from low_startup import SendStats, add_startup_options, wait_for_low_state
 
 
 def main():
@@ -18,6 +24,7 @@ def main():
     parser.add_argument("--joint", type=int, choices=range(12))
     parser.add_argument("--delta-deg", type=float)
     parser.add_argument("--enable-motion", action="store_true")
+    add_startup_options(parser)
     args = parser.parse_args()
     if not args.enable_motion:
         parser.error("--enable-motion required after securing the robot")
@@ -31,27 +38,27 @@ def main():
     settings = json.loads(args.config.read_text())
     settings["local"], settings["peer"] = tuple(settings["local"]), tuple(settings["peer"])
     with Go1Client(**settings) as go1:
-        deadline = monotonic() + 1
-        state = go1.read_telemetry()
-        while state is None and monotonic() < deadline:
-            sleep(0.002)
-            state = go1.read_telemetry()
-        if state is None:
-            parser.exit(1, "No fresh LowState received\n")
-        initial = [motor.q for motor in state.motorState[:12]]
-        start = monotonic()
-        while True:
-            now = monotonic()
-            progress = min(1.0, (now - start) / args.seconds)
-            target = initial.copy()
-            if args.joint is not None:
-                target[args.joint] += radians(args.delta_deg) * progress**2 * (3 - 2 * progress)
-            commands = [motorCmd(mode=10, q=q, Kp=5, Kd=0.5) for q in target]
-            if go1.send_safe(commands, command_at=now) is SendResult.POWER_TRIPPED:
-                parser.exit(1, "Unitree power protection latched\n")
-            if progress == 1.0:
-                break
-            sleep(max(0, min(now + args.period, start + args.seconds) - monotonic()))
+        stats = SendStats()
+        try:
+            state = wait_for_low_state(go1, request_telemetry=args.request_telemetry, timeout=args.wait)
+            initial = [motor.q for motor in state.motorState[:12]]
+            start = monotonic()
+            while True:
+                now = monotonic()
+                progress = min(1.0, (now - start) / args.seconds)
+                target = initial.copy()
+                if args.joint is not None:
+                    target[args.joint] += radians(args.delta_deg) * progress**2 * (3 - 2 * progress)
+                commands = [motorCmd(mode=10, q=q, Kp=5, Kd=0.5) for q in target]
+                if stats.send(go1, commands, command_at=now) is SendResult.POWER_TRIPPED:
+                    parser.exit(1, "Unitree power protection latched\n")
+                if progress == 1.0:
+                    break
+                sleep(max(0, now + args.period - monotonic()))
+        except (OSError, Rejected) as exc:
+            parser.exit(1, f"{exc}\n")
+        finally:
+            print(stats.summary(go1))
 
 
 if __name__ == "__main__":

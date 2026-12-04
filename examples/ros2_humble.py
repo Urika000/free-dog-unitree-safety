@@ -14,6 +14,12 @@ from ucl.complex import motorCmd
 from ucl.go1 import Go1Client, SendResult
 from ucl.unitree_safety import Rejected
 
+if __package__:
+    from .low_startup import SendStats, add_startup_options, wait_for_low_state
+else:
+    from low_startup import SendStats, add_startup_options, wait_for_low_state
+
+
 
 JOINTS = [f"{leg}_{joint}" for leg in ("FR", "FL", "RR", "RL")
           for joint in ("hip", "thigh", "calf")]
@@ -23,6 +29,7 @@ class Go1Node(Node):
     def __init__(self, go1, telemetry_period, *, enable_motion=False):
         super().__init__("go1_free_dog")
         self.go1 = go1
+        self.stats = SendStats()
         self.publisher = self.create_publisher(JointState, "joint_states", 1)
         if enable_motion:
             self.create_subscription(Float64MultiArray, "go1_targets", self.on_targets, 1)
@@ -47,7 +54,7 @@ class Go1Node(Node):
             return
         commands = [motorCmd(10, *msg.data[i:i + 5]) for i in range(0, 60, 5)]
         try:
-            result = self.go1.send_safe(commands, command_at=received_at)
+            result = self.stats.send(self.go1, commands, command_at=received_at)
         except (Rejected, OSError) as exc:
             self.get_logger().warning(str(exc))
             return
@@ -60,7 +67,7 @@ def main():
     parser.add_argument("config", type=Path)
     parser.add_argument("--telemetry-period", type=float, required=True)
     parser.add_argument("--enable-motion", action="store_true")
-    parser.add_argument("--request-telemetry", action="store_true")
+    add_startup_options(parser)
     args, ros_args = parser.parse_known_args()
     if args.request_telemetry and not args.enable_motion:
         parser.error("--request-telemetry requires --enable-motion")
@@ -70,15 +77,22 @@ def main():
     rclpy.init(args=ros_args)
     try:
         with Go1Client(**settings) as go1:
-            if args.request_telemetry:
-                go1.request_telemetry()
+            if args.enable_motion:
+                try:
+                    wait_for_low_state(go1, request_telemetry=args.request_telemetry, timeout=args.wait)
+                except OSError as exc:
+                    print(SendStats().summary(go1))
+                    parser.exit(1, f"{exc}\n")
             node = Go1Node(go1, args.telemetry_period, enable_motion=args.enable_motion)
             try:
                 rclpy.spin(node)
             finally:
+                if args.enable_motion:
+                    print(node.stats.summary(go1))
                 node.destroy_node()
     finally:
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == "__main__":

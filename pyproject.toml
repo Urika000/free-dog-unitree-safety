@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "free-dog-unitree-safety"
-version = "0.1.0b2"
+version = "0.1.0b3"
 description = "Caller-driven Unitree Go1 Pro low-level control with Unitree Safety"
 readme = "README.md"
 requires-python = ">=3.10"

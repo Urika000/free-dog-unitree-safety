@@ -3,10 +3,14 @@
 import argparse
 import json
 from pathlib import Path
-from time import monotonic, sleep
 
 from ucl.go1 import Go1Client
 from ucl.unitree_safety import decode_low_state
+
+if __package__:
+    from .low_startup import add_startup_options, wait_for_low_state
+else:
+    from low_startup import add_startup_options, wait_for_low_state
 
 
 def main():
@@ -15,8 +19,7 @@ def main():
     source.add_argument("--capture", type=Path)
     source.add_argument("--config", type=Path)
     parser.add_argument("--enable-motion", action="store_true")
-    parser.add_argument("--request-telemetry", action="store_true")
-    parser.add_argument("--wait", type=float, default=1.0, help="telemetry wait in seconds")
+    add_startup_options(parser)
     args = parser.parse_args()
     if args.request_telemetry and (not args.config or not args.enable_motion):
         parser.error("--request-telemetry requires --config and --enable-motion")
@@ -27,15 +30,12 @@ def main():
         settings["local"] = tuple(settings["local"])
         settings["peer"] = tuple(settings["peer"])
         with Go1Client(**settings) as go1:
-            if args.request_telemetry:
-                go1.request_telemetry()
-            deadline = monotonic() + args.wait
-            state = go1.read_telemetry()
-            while state is None and monotonic() < deadline:
-                sleep(0.005)
-                state = go1.read_telemetry()
-            if state is None:
-                parser.exit(1, "No fresh LowState received\n")
+            try:
+                state = wait_for_low_state(
+                    go1, request_telemetry=args.request_telemetry, timeout=args.wait
+                )
+            except OSError as exc:
+                parser.exit(1, f"{exc}\n")
     print("tick", state.tick, "q", [motor.q for motor in state.motorState[:12]])
 
 

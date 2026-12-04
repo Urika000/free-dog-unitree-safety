@@ -1,6 +1,6 @@
 # Free-Dog Unitree Safety для Go1 Pro
 
-Предварительный релиз **0.1.0b2**. Пакет предназначен для собственных контроллеров, RL-политик и ROS 2 Humble на Unitree Go1 Pro. От оригинального Free-Dog SDK он отличается защищённой низкоуровневой отправкой через `Go1Client.send_safe()` и проверенным декодированием низкоуровневой телеметрии. Оригинальные UDP-транспорт, сериализация HighCmd и LowCmd и алгоритм CRC доступны через модули `ucl`.
+Предварительный релиз **0.1.0b3**. Пакет предназначен для собственных контроллеров, RL-политик и ROS 2 Humble на Unitree Go1 Pro. От оригинального Free-Dog SDK он отличается защищённой низкоуровневой отправкой через `Go1Client.send_safe()` и проверенным декодированием низкоуровневой телеметрии. Оригинальные UDP-транспорт, сериализация HighCmd и LowCmd и алгоритм CRC доступны через модули `ucl`.
 
 ```text
 LowState UDP → проверка кадра и свежести → Unitree LowState
@@ -18,11 +18,11 @@ SDK не является сертифицированной системой ф
 ```bash
 python3.10 -m venv .venv
 source .venv/bin/activate
-python -m pip install "https://github.com/Urika000/free-dog-unitree-safety/releases/download/v0.1.0-beta.2/free_dog_unitree_safety-0.1.0b2-cp310-cp310-linux_$(uname -m).whl"
+python -m pip install "https://github.com/Urika000/free-dog-unitree-safety/releases/download/v0.1.0-beta.3/free_dog_unitree_safety-0.1.0b3-cp310-cp310-linux_$(uname -m).whl"
 python -c 'import robot_interface; from ucl.go1 import Go1Client'
 ```
 
-Команда по URL станет доступна после публикации beta.2. Скачанный wheel можно установить локально командой `python -m pip install ./free_dog_unitree_safety-0.1.0b2-cp310-cp310-linux_$(uname -m).whl`. Оба wheel содержат `robot_interface` с оригинальным Unitree Safety. Установите `python3.10-venv`, если в системе отсутствует модуль `venv`. Среду aarch64 проверили под QEMU, физический Jetson остаётся вне этой проверки. [Документация NVIDIA](https://docs.nvidia.com/jetson/jetpack/6.2.1/introduction/index.html)
+Команда по URL станет доступна после публикации beta.3. Скачанный wheel можно установить локально командой `python -m pip install ./free_dog_unitree_safety-0.1.0b3-cp310-cp310-linux_$(uname -m).whl`. Оба wheel содержат `robot_interface` с оригинальным Unitree Safety. Установите `python3.10-venv`, если в системе отсутствует модуль `venv`. Среду aarch64 проверили под QEMU, физический Jetson остаётся вне этой проверки. [Документация NVIDIA](https://docs.nvidia.com/jetson/jetpack/6.2.1/introduction/index.html)
 
 ### Сборка из исходников
 
@@ -88,6 +88,24 @@ python3 examples/low_position.py CONFIG.json --enable-motion --period .002 --sec
 
 `TARGETS.json` содержит 12 объектов с полями `q,dq,tau,Kp,Kd`. Пример `low_position.py` использует Kp=5 и Kd=0,5 и прекращает отправку по завершении или при отказе. Команда смещения на 2° иллюстрирует API. В аппаратном испытании она не привела к точному перемещению на заданный угол.
 
+### Первый запуск низкоуровневого обмена
+
+Если MCU ещё не отправляет LowState, явно разрешите старт обмена. Пример сначала проверяет уже доступную телеметрию. Если свежего кадра нет, флаг `--request-telemetry` разрешает один пакет `mode=0`, который может изменить режим приводов. `--enable-motion` подтверждает согласие оператора на запуск примера, но сам по себе стартового пакета не разрешает.
+
+```bash
+python examples/low_position.py go1-local.json --enable-motion \
+  --request-telemetry --wait 10 --period .002 --seconds .5
+```
+
+Эти же параметры подходят для `send_safe.py` и активного режима `ros2_humble.py`. Пассивный вариант с отдельным явным запросом запускается так:
+
+```bash
+python examples/read_telemetry.py --config go1-local.json \
+  --request-telemetry --enable-motion --wait 10
+```
+
+До корректного свежего LowState цели на движение не отправляются. По умолчанию активные примеры ждут до 1 с, `--wait` задаёт другой предел. При таймауте пример сообщает, был ли отправлен стартовый кадр, и завершает запуск. Пассивный режим ROS 2 читает и публикует телеметрию без отправки UDP-команд. Краткая сводка показывает число локально отправленных активных кадров, среднюю частоту между первым и последним, статус PowerProtect и число аварийных кадров отдельно. Частота для нуля или одной команды указана как `n/a`. Стартовый кадр в счётчик активных команд не входит.
+
 ## Высокоуровневая телеметрия и походка
 
 ```bash
@@ -106,13 +124,26 @@ python3 examples/high_walk.py --local 192.168.123.16 --enable-motion
 python3.10 -m venv --system-site-packages .venv-ros
 source /opt/ros/humble/setup.bash
 source .venv-ros/bin/activate
-python -m pip install "https://github.com/Urika000/free-dog-unitree-safety/releases/download/v0.1.0-beta.2/free_dog_unitree_safety-0.1.0b2-cp310-cp310-linux_$(uname -m).whl"
+python -m pip install "https://github.com/Urika000/free-dog-unitree-safety/releases/download/v0.1.0-beta.3/free_dog_unitree_safety-0.1.0b3-cp310-cp310-linux_$(uname -m).whl"
 python3 examples/ros2_humble.py CONFIG.json --telemetry-period .02
 ```
 
 ROS-окружение видит системные зависимости Humble, а пакеты SDK устанавливаются в `.venv-ros`. По умолчанию нода только публикует `JointState`. Для приёма активных целей в `go1_targets` запустите с `--enable-motion` после выполнения условий запуска. Топик принимает 60 чисел `q,dq,tau,Kp,Kd`, по пять на сустав. Пример использует монотонную метку входа в callback. Чтобы учитывать возраст в межпроцессной очереди, интерфейс приложения должен передавать исходную метку создания команды.
 
-[Шаблон RL](examples/rl_policy.py) передаёт свежий `LowState` пользовательской функции `policy`, преобразование наблюдений и 12 целей остаются за приложением. Вызов шага с `enable_motion=True` разрешает отправку. Возраст включает время inference. При `POWER_TRIPPED` приложение прекращает активное управление.
+[Шаблон RL](examples/rl_policy.py) передаёт свежий `LowState` пользовательской функции `policy`. Преобразование наблюдений, 12 целей и планирование цикла остаются за приложением. Один раз перед циклом вызовите `initialize(go1, enable_motion=True, request_telemetry=True, timeout=10)`, если оператор разрешил стартовый пакет. Для пассивного ожидания вызовите `initialize(go1)`. Сбор статистики можно включить на весь пользовательский цикл:
+
+```python
+from examples.low_startup import SendStats
+from examples.rl_policy import step
+
+stats = SendStats()
+# В callback, после разрешения оператора и успешной initialize()
+result = step(go1, policy, enable_motion=True, stats=stats)
+# При завершении сеанса
+print(stats.summary(go1))
+```
+
+Возраст команды включает время inference. При `POWER_TRIPPED` приложение прекращает активное управление.
 
 ## Защита и остаточные риски
 
@@ -135,7 +166,7 @@ ROS-окружение видит системные зависимости Humb
 
 - `No fresh LowState` — проверьте адрес и маршрут, локальный порт, источник кадров, возраст и выбранный режим. Пассивный процесс не инициирует поток.
 - `duplicate or out-of-order telemetry` — дождитесь нового `tick`; после перезапуска MCU может потребоваться заново открыть сеанс.
-- `No module named robot_interface` — установите платформенный wheel beta.2 в текущий venv или запустите `install.sh` из исходников.
+- `No module named robot_interface` — установите платформенный wheel beta.3 в текущий venv или запустите `install.sh` из исходников.
 - `Power protection latched` — обеспечьте остановку внешним способом и выясните причину до открытия нового сеанса.
 - `ModuleNotFoundError: rclpy` — используйте системный Python 3.10 с Humble. При необходимости создайте отдельный venv с `--system-site-packages` и повторите установку в него.
 

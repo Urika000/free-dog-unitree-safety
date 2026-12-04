@@ -25,6 +25,10 @@ STAND = "71eed551e501ce5370082d8b83e05423382ec4b968a3ccbe53640644f4abe94e"
 WALK = "ad245612bcd1df457b2270ae39f34ae8c604cb05a712924c31762107ce8274bd"
 STOP = "5da10d10815374d5444ba2a1edb5bba038ca57de05fc3eb8f2908154e9b70582"
 
+def load_example(filename, **kwargs):
+    with patch.object(sys, "path", [str(EXAMPLES), *sys.path]):
+        return runpy.run_path(str(EXAMPLES / filename), **kwargs)
+
 
 class ReleaseTests(unittest.TestCase):
     def test_original_low_and_high_vectors(self):
@@ -85,14 +89,14 @@ class ReleaseTests(unittest.TestCase):
         ):
             with self.subTest(file=file), patch.object(sys, "argv", [file, *args]):
                 with self.assertRaises(SystemExit) as result:
-                    runpy.run_path(str(EXAMPLES / file), run_name="__main__")
+                    load_example(file, run_name="__main__")
                 self.assertEqual(result.exception.code, 2)
-        step = runpy.run_path(str(EXAMPLES / "rl_policy.py"))["step"]
+        step = load_example("rl_policy.py")["step"]
         with self.assertRaises(PermissionError):
             step(None, None)
 
     def test_hold_ramp_and_rl_template_with_simulated_client(self):
-        main = runpy.run_path(str(EXAMPLES / "low_position.py"))["main"]
+        main = load_example("low_position.py")["main"]
         state = SimpleNamespace(motorState=[SimpleNamespace(q=0.25)] * 12)
         time_seconds = 0
         sent = []
@@ -102,6 +106,8 @@ class ReleaseTests(unittest.TestCase):
             time_seconds += seconds
 
         class Client:
+            tripped = False
+
             def __init__(self, **settings):
                 pass
 
@@ -125,13 +131,15 @@ class ReleaseTests(unittest.TestCase):
                     "--period", ".002"]
             simulated = {"Go1Client": Client, "monotonic": lambda: time_seconds, "sleep": wait}
             with patch.dict(main.__globals__, simulated), patch.object(sys, "argv", argv):
-                main()
+                with redirect_stdout(StringIO()):
+                    main()
             self.assertTrue(all(m.q == 0.25 for frame in sent for m in frame))
             with patch.dict(main.__globals__, simulated):
                 with patch.object(sys, "argv", [*argv, "--joint", "0", "--delta-deg", "2"]):
-                    main()
+                    with redirect_stdout(StringIO()):
+                        main()
         self.assertAlmostEqual(sent[-1][0].q, 0.25 + radians(2))
         self.assertEqual(sent[-1][1].q, 0.25)
         self.assertEqual((sent[-1][0].Kp, sent[-1][0].Kd), (5, 0.5))
-        step = runpy.run_path(str(EXAMPLES / "rl_policy.py"))["step"]
+        step = load_example("rl_policy.py")["step"]
         self.assertIs(step(Client(), lambda state: sent[-1], enable_motion=True), SendResult.SENT)
