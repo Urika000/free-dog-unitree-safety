@@ -18,7 +18,7 @@ class lowState:
         self.bms = bmsState(0,0,0,0,0,0,0,0,0)
         self.footForce = [bytes.fromhex('0000')]*4
         self.footForceEst = [bytes.fromhex('0000')]*4
-        self.tick = bytearray(4)
+        self.tick = 0
         self.wirelessRemote = bytearray(40)
         self.reserve = bytearray(4)
 
@@ -29,8 +29,8 @@ class lowState:
         SOC = data[3]
         current = int.from_bytes(data[4:8], byteorder='little', signed=True)
         cycle = int.from_bytes(data[8:10], byteorder='little')
-        BQ_NTC = [data[10], data[11]]
-        MCU_NTC = [data[12], data[13]]
+        BQ_NTC = list(struct.unpack_from("<2b", data, 10))
+        MCU_NTC = list(struct.unpack_from("<2b", data, 12))
         cell_vol = [data[14] * 32, data[15] * 32, data[16] * 32, data[17] * 32, data[18] * 32, data[19] * 32, data[20] * 32, data[21] * 32, data[22] * 32, data[23] * 32]
         return bmsState(version_h, version_l, bms_status, SOC, current, cycle, BQ_NTC, MCU_NTC, cell_vol)
 
@@ -40,7 +40,7 @@ class lowState:
         gyroscope = [hex_to_float(data[16:20]), hex_to_float(data[20:24]), hex_to_float(data[24:28])]
         accelerometer = [hex_to_float(data[28:32]), hex_to_float(data[32:36]), hex_to_float(data[36:40])]
         rpy = [hex_to_float(data[40:44]), hex_to_float(data[44:48]), hex_to_float(data[48:52])]
-        temperature = data[52]
+        temperature = struct.unpack_from("<b", data, 52)[0]
         return imu(quaternion, gyroscope, accelerometer, rpy, temperature)
 
     def dataToMotorState(self, data):
@@ -52,7 +52,7 @@ class lowState:
         q_raw = hex_to_float(data[13:17])
         dq_raw = hex_to_float(data[17:21])
         ddq_raw = float(int.from_bytes(data[21:23], byteorder='little', signed=True))
-        temperature = data[24]
+        temperature = struct.unpack_from("<b", data, 23)[0]
         reserve = [int.from_bytes(data[24:28], byteorder='little'), int.from_bytes(data[28:32], byteorder='little')]
         return motorState(mode, q, dq, ddq, tauEst, q_raw, dq_raw, ddq_raw, temperature, reserve)
 
@@ -68,9 +68,9 @@ class lowState:
         for i in range(20):
             self.motorState.append(self.dataToMotorState(data[(i*32)+75:(i*32)+32+75]))
         self.bms=self.dataToBmsState(data[715:739])
-        self.footForce = [int.from_bytes(data[739:741], byteorder='little'), int.from_bytes(data[751:753], byteorder='little'), int.from_bytes(data[753:755], byteorder='little'), int.from_bytes(data[755:757], byteorder='little')]
-        self.footForceEst = [int.from_bytes(data[747:749], byteorder='little'), int.from_bytes(data[759:761], byteorder='little'), int.from_bytes(data[761:763], byteorder='little'), int.from_bytes(data[763:765], byteorder='little')]
-        self.mode = data[755:759]
+        self.footForce = list(struct.unpack_from("<4h", data, 739))
+        self.footForceEst = list(struct.unpack_from("<4h", data, 747))
+        self.tick = struct.unpack_from("<I", data, 755)[0]
         self.wirelessRemote = data[759:799]
         self.reserve = data[799:803]
         self.crc = data[803:807]

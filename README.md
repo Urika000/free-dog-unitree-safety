@@ -171,3 +171,7 @@ Looking for a Unitree Go1 Air, Pro, or MAX bible full of the current community i
 
 
 If you like this repo, fork it... [Click to Fork https://github.com/Bin4ry/free-dog-sdk](https://github.com/Bin4ry/free-dog-sdk/fork)! Make sure you keep your forked copy up to date, lots of changes happen over time. You won't want a stale copy. 
+
+## Go1 Pro safety
+
+[Автономный PoC Unitree Safety и результаты офлайн-проверок](docs/unitree-safety-ru.md).
