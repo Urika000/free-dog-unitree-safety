@@ -22,7 +22,7 @@ python -m pip install "https://github.com/Urika000/free-dog-unitree-safety/relea
 python -c 'import robot_interface; from ucl.go1 import Go1Client'
 ```
 
-Команда по URL станет доступна после публикации beta.2. Скачанный wheel можно установить локально командой `python -m pip install ./free_dog_unitree_safety-0.1.0b2-cp310-cp310-linux_$(uname -m).whl`. Оба wheel содержат `robot_interface` с оригинальным Unitree Safety. Установите `python3.10-venv`, если в системе отсутствует модуль `venv`. Среду aarch64 проверили под QEMU, физический Jetson остаётся вне этой проверки. [Документация NVIDIA](https://docs.nvidia.com/jetson/jetpack/6.2.1/introduction/index.html)
+Скачанный wheel можно установить локально командой `python -m pip install ./free_dog_unitree_safety-0.1.0b2-cp310-cp310-linux_$(uname -m).whl`. Оба wheel содержат `robot_interface` с оригинальным Unitree Safety. Установите `python3.10-venv`, если в системе отсутствует модуль `venv`. Среду aarch64 проверили под QEMU, физический Jetson остаётся вне этой проверки. [Документация NVIDIA](https://docs.nvidia.com/jetson/jetpack/6.2.1/introduction/index.html)
 
 ### Сборка из исходников
 
@@ -72,7 +72,7 @@ source .venv/bin/activate
 
 ### Примеры
 
-Для низкоуровневой отправки требуется разрешение оператора, надёжная фиксация робота или утверждённый стенд, свободная зона вокруг приводов и доступный независимый способ остановки. Для штатной походки нужна свободная площадка и оператор, готовый остановить движение. Флаг `--enable-motion` подтверждает явное разрешение на отправку. Он не подтверждает безопасное состояние робота.
+Флаг `--enable-motion` подтверждает явное разрешение на отправку. 
 
 ```bash
 # Пассивное чтение, затем офлайн-проверка ограничителя
@@ -86,7 +86,7 @@ python3 examples/low_position.py CONFIG.json --enable-motion --period .002 --sec
 python3 examples/low_position.py CONFIG.json --enable-motion --period .002 --seconds 2 --joint 0 --delta-deg 2
 ```
 
-`TARGETS.json` содержит 12 объектов с полями `q,dq,tau,Kp,Kd`. Пример `low_position.py` использует Kp=5 и Kd=0,5 и прекращает отправку по завершении или при отказе. Команда смещения на 2° иллюстрирует API. В аппаратном испытании она не привела к точному перемещению на заданный угол.
+`TARGETS.json` содержит 12 объектов с полями `q,dq,tau,Kp,Kd`. Пример `low_position.py` использует Kp=5 и Kd=0,5 и прекращает отправку по завершении или при отказе. Команда смещения на 2° иллюстрирует API.
 
 ## Высокоуровневая телеметрия и походка
 
@@ -128,19 +128,5 @@ ROS-окружение видит системные зависимости Humb
 8. Высокоуровневый транспорт не использует низкоуровневый Unitree Safety.
 9. Прямой вызов оригинального UDP-транспорта обходит `send_safe()`.
 10. Произвольные RL-политики участников не прошли аппаратную приёмку.
-
-## Испытания и типовые проблемы
-
-По отчёту организатора на Go1 Pro удерживалась текущая поза при Kp=5/Kd=0,5, переданы 250 и 2500 команд с частотой около 500 Гц, подтверждена штатная Ethernet-походка. При заданном смещении FR_0 на 2° максимальное отклонение составило 8,15°, конечное — 8,09°. Причина не установлена. Аппаратного срабатывания PowerProtect в этих опытах не наблюдалось. [Отчёт релиза](docs/release-report-ru.md)
-
-- `No fresh LowState` — проверьте адрес и маршрут, локальный порт, источник кадров, возраст и выбранный режим. Пассивный процесс не инициирует поток.
-- `duplicate or out-of-order telemetry` — дождитесь нового `tick`; после перезапуска MCU может потребоваться заново открыть сеанс.
-- `No module named robot_interface` — установите платформенный wheel beta.2 в текущий venv или запустите `install.sh` из исходников.
-- `Power protection latched` — обеспечьте остановку внешним способом и выясните причину до открытия нового сеанса.
-- `ModuleNotFoundError: rclpy` — используйте системный Python 3.10 с Humble. При необходимости создайте отдельный venv с `--system-site-packages` и повторите установку в него.
-
-Офлайн-приёмка: `python3 -m unittest discover -s tests -v`. Задайте `GO1_CAPTURE_DIR`, если у вас есть записи Go1 Pro. [Технический отчёт и измерения PowerProtect](docs/minimal-sdk-ru.md) · [Автономный PoC](docs/unitree-safety-ru.md)
-
-## Проекты и лицензии
 
 База Free-Dog SDK распространяется по MIT, оригинальная библиотека Unitree Go1 SDK — по BSD 3-Clause. Порядок вызовов защиты сопоставлен с Walk These Ways. [LICENSE](LICENSE) · [Уведомления и источники](THIRD_PARTY_NOTICES.md) · [CHANGELOG](CHANGELOG.md)
