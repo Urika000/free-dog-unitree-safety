@@ -1,6 +1,6 @@
 # Free-Dog Unitree Safety для Go1 Pro
 
-Предварительный релиз **0.1.0b2**. Пакет предназначен для собственных контроллеров, RL-политик и ROS 2 Humble на Unitree Go1 Pro. От оригинального Free-Dog SDK он отличается защищённой низкоуровневой отправкой через `Go1Client.send_safe()` и проверенным декодированием низкоуровневой телеметрии. Оригинальные UDP-транспорт, сериализация HighCmd и LowCmd и алгоритм CRC доступны через модули `ucl`.
+Предварительный релиз **0.1.0b3**. Пакет предназначен для собственных контроллеров, RL-политик и ROS 2 Humble на Unitree Go1 Pro. От оригинального Free-Dog SDK он отличается защищённой низкоуровневой отправкой через `Go1Client.send_safe()` и проверенным декодированием низкоуровневой телеметрии. Оригинальные UDP-транспорт, сериализация HighCmd и LowCmd и алгоритм CRC доступны через модули `ucl`.
 
 ```text
 LowState UDP → проверка кадра и свежести → Unitree LowState
@@ -18,11 +18,11 @@ SDK не является сертифицированной системой ф
 ```bash
 python3.10 -m venv .venv
 source .venv/bin/activate
-python -m pip install "https://github.com/Urika000/free-dog-unitree-safety/releases/download/v0.1.0-beta.2/free_dog_unitree_safety-0.1.0b2-cp310-cp310-linux_$(uname -m).whl"
+python -m pip install "https://github.com/Urika000/free-dog-unitree-safety/releases/download/v0.1.0-beta.3/free_dog_unitree_safety-0.1.0b3-cp310-cp310-linux_$(uname -m).whl"
 python -c 'import robot_interface; from ucl.go1 import Go1Client'
 ```
 
-Скачанный wheel можно установить локально командой `python -m pip install ./free_dog_unitree_safety-0.1.0b2-cp310-cp310-linux_$(uname -m).whl`. Оба wheel содержат `robot_interface` с оригинальным Unitree Safety. Установите `python3.10-venv`, если в системе отсутствует модуль `venv`. Среду aarch64 проверили под QEMU, физический Jetson остаётся вне этой проверки. [Документация NVIDIA](https://docs.nvidia.com/jetson/jetpack/6.2.1/introduction/index.html)
+Скачанный wheel можно установить локально командой `python -m pip install ./free_dog_unitree_safety-0.1.0b3-cp310-cp310-linux_$(uname -m).whl`. Оба wheel содержат `robot_interface` с оригинальным Unitree Safety. Установите `python3.10-venv`, если в системе отсутствует модуль `venv`. Среду aarch64 проверили под QEMU, физический Jetson остаётся вне этой проверки. [Документация NVIDIA](https://docs.nvidia.com/jetson/jetpack/6.2.1/introduction/index.html)
 
 ### Сборка из исходников
 
@@ -75,15 +75,29 @@ source .venv/bin/activate
 Флаг `--enable-motion` подтверждает явное разрешение на отправку. 
 
 ```bash
-# Пассивное чтение, затем офлайн-проверка ограничителя
+# Пассивное чтение телеметрии
 python3 examples/read_telemetry.py --config CONFIG.json
-python3 examples/read_telemetry.py --capture FRAME.bin
-python3 examples/position_limit.py 0 .8 -1.6 0 .8 -1.6 0 .8 -1.6 0 .8 -1.6
 
-# Только при наличии разрешения оператора и свежей телеметрии
-python3 examples/send_safe.py CONFIG.json TARGETS.json --enable-motion
-python3 examples/low_position.py CONFIG.json --enable-motion --period .002 --seconds .5
-python3 examples/low_position.py CONFIG.json --enable-motion --period .002 --seconds 2 --joint 0 --delta-deg 2
+# Явная инициализация низкоуровневого обмена
+python3 examples/read_telemetry.py --config CONFIG.json \
+    --request-telemetry --enable-motion --wait 10
+
+# Чтение записанного кадра
+python3 examples/read_telemetry.py --capture FRAME.bin
+
+# Офлайн-проверка ограничителя суставов
+python3 examples/position_limit.py \
+    0 .8 -1.6 0 .8 -1.6 0 .8 -1.6 0 .8 -1.6
+
+# Удержание текущей позы в течение 5 секунд
+python3 examples/low_position.py CONFIG.json \
+    --enable-motion --request-telemetry --wait 10 \
+    --period .002 --seconds 5
+
+# Изменение угла первого сустава на 5 градусов
+python3 examples/low_position.py CONFIG.json \
+    --enable-motion --request-telemetry --wait 10 \
+    --period .002 --seconds 5 --joint 0 --delta-deg 5
 ```
 
 `TARGETS.json` содержит 12 объектов с полями `q,dq,tau,Kp,Kd`. Пример `low_position.py` использует Kp=5 и Kd=0,5 и прекращает отправку по завершении или при отказе. Команда смещения на 2° иллюстрирует API.
@@ -106,7 +120,7 @@ python3 examples/high_walk.py --local 192.168.123.16 --enable-motion
 python3.10 -m venv --system-site-packages .venv-ros
 source /opt/ros/humble/setup.bash
 source .venv-ros/bin/activate
-python -m pip install "https://github.com/Urika000/free-dog-unitree-safety/releases/download/v0.1.0-beta.2/free_dog_unitree_safety-0.1.0b2-cp310-cp310-linux_$(uname -m).whl"
+python -m pip install "https://github.com/Urika000/free-dog-unitree-safety/releases/download/v0.1.0-beta.3/free_dog_unitree_safety-0.1.0b3-cp310-cp310-linux_$(uname -m).whl"
 python3 examples/ros2_humble.py CONFIG.json --telemetry-period .02
 ```
 
